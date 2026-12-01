@@ -874,6 +874,56 @@ class TestReporter:
                 new2_set1_reporter.analysis_particle_indices == set1_analysis_particles
             )
 
+    def test_position_velocity_interval_recovery(self):
+        """Test that stored position_interval and velocity_interval are recovered on reopen."""
+        with temporary_directory() as tmp_dir_path:
+            storage_file = os.path.join(tmp_dir_path, "intervals.nc")
+            reporter = MultiStateReporter(
+                storage=storage_file,
+                open_mode="w",
+                checkpoint_interval=10,
+                position_interval=5,
+                velocity_interval=0,
+            )
+            reporter.close()
+
+            # Reopening with default intervals should recover stored values.
+            reopened_r = MultiStateReporter(storage=storage_file, open_mode="r")
+            assert reopened_r.checkpoint_interval == 10
+            assert reopened_r.position_interval == 5
+            assert reopened_r.velocity_interval == 0
+            reopened_r.close()
+
+            # Reopening with mismatched intervals should still use stored values.
+            reopened_a = MultiStateReporter(
+                storage=storage_file,
+                open_mode="a",
+                checkpoint_interval=2,
+                position_interval=3,
+                velocity_interval=4,
+            )
+            assert reopened_a.checkpoint_interval == 10
+            assert reopened_a.position_interval == 5
+            assert reopened_a.velocity_interval == 0
+            reopened_a.close()
+
+            # Legacy files lacking PositionInterval/VelocityInterval should still open cleanly.
+            import netCDF4
+
+            with netCDF4.Dataset(storage_file, "a") as ncfile:
+                ncfile.delncattr("PositionInterval")
+                ncfile.delncattr("VelocityInterval")
+
+            legacy_reporter = MultiStateReporter(
+                storage=storage_file,
+                open_mode="r",
+                position_interval=3,
+                velocity_interval=4,
+            )
+            assert legacy_reporter.position_interval == 3
+            assert legacy_reporter.velocity_interval == 4
+            legacy_reporter.close()
+
     def test_store_replica_thermodynamic_states(self):
         """Check storage of replica thermodynamic states indices."""
         with self.temporary_reporter() as reporter:

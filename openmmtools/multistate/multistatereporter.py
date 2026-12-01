@@ -366,6 +366,18 @@ class MultiStateReporter:
                 logger.debug("checkpoint_interval != on-file checkpoint interval! "
                              "Using on file analysis interval of {}.".format(on_file_interval))
                 self._checkpoint_interval = on_file_interval
+            if hasattr(self._storage_analysis, 'PositionInterval'):
+                on_file_position_interval = int(self._storage_analysis.PositionInterval)
+                if on_file_position_interval != self._position_interval:
+                    logger.debug("position_interval != on-file position interval! "
+                                 f"Using on file position interval of {on_file_position_interval}.")
+                    self._position_interval = on_file_position_interval
+            if hasattr(self._storage_analysis, 'VelocityInterval'):
+                on_file_velocity_interval = int(self._storage_analysis.VelocityInterval)
+                if on_file_velocity_interval != self._velocity_interval:
+                    logger.debug("velocity_interval != on-file velocity interval! "
+                                 f"Using on file velocity interval of {on_file_velocity_interval}.")
+                    self._velocity_interval = on_file_velocity_interval
             # Check the special particle indices
             # Handle the "variable does not exist" case
             if 'analysis_particle_indices' not in self._storage_analysis.variables:
