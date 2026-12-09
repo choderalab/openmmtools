@@ -606,7 +606,7 @@ simulation objects automatically for further debugging.
         # This saves to disk the OpenMM System, Integrator, and State objects.
         e.serialize_error(path_files_prefix='debug/langevin')
 
-When a NaN occurr, the code above serializes the OpenMM ``System``, ``Integrator``, and ``State`` objects on disk at
+When a NaN occurs, the code above serializes the OpenMM ``System``, ``Integrator``, and ``State`` objects on disk at
 ``debug/langevin-system.xml``, ``debug/langevin-integrator.xml``, and ``debug/langevin-state.xml`` respectively.
 
 This feature can easily be extended to other integrators that are not explicitly provided in the :ref:`mcmc <mcmc>` module.
