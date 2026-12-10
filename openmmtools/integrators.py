@@ -929,6 +929,12 @@ class HMCIntegrator(ThermostatedIntegrator):
         >>> integrator = HMCIntegrator(temperature, nsteps, timestep)
 
         """
+        if (
+            isinstance(nsteps, bool)
+            or not isinstance(nsteps, (int, np.integer))
+            or nsteps <= 0
+        ):
+            raise ValueError(f"nsteps must be a positive integer, got {nsteps!r}")
 
         super().__init__(temperature, timestep)
 

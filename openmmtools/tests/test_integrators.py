@@ -20,6 +20,7 @@ from openmmtools.multistate.pymbar import _pymbar_bar
 from unittest import TestCase
 
 import numpy as np
+import pytest
 
 try:
     import openmm
@@ -211,6 +212,12 @@ def test_integrator_decorators():
     assert integrator.n_accept == nsteps
     assert integrator.n_trials == nsteps
     assert integrator.acceptance_rate == 1.0
+
+
+@pytest.mark.parametrize("nsteps", [0, -1, -10, False, 1.5])
+def test_hmc_integrator_invalid_nsteps(nsteps):
+    with pytest.raises(ValueError, match="nsteps"):
+        integrators.HMCIntegrator(nsteps=nsteps)
 
 
 def test_nose_hoover_integrator():
