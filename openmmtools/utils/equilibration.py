@@ -56,7 +56,6 @@ def run_gentle_equilibration(topology, positions, system, stages, filename, plat
     import openmm
     import time
     import numpy as np
-    import mdtraj as md
 
     for stage_index, parameters in enumerate(stages):
 
@@ -68,6 +67,7 @@ def run_gentle_equilibration(topology, positions, system, stages, filename, plat
 
         # Add restraint
         if parameters['restraint_selection'] is not None:
+            import mdtraj as md
             traj = md.Trajectory(positions, md.Topology.from_openmm(topology))
             selection_indices = traj.topology.select(parameters['restraint_selection'])
 
@@ -115,24 +115,25 @@ def run_gentle_equilibration(topology, positions, system, stages, filename, plat
         context.setVelocitiesToTemperature(temperature)
 
         # Run minimization or MD
-        n_steps = parameters['n_steps']
+        n_steps = int(parameters['n_steps'])
         n_steps_per_iteration = 100
 
         if parameters['EOM'] == 'minimize':
             openmm.LocalEnergyMinimizer.minimize(context, maxIterations=n_steps)
 
         elif parameters['EOM'] == 'MD':
-            for _ in range(int(n_steps / n_steps_per_iteration)):
-                integrator.step(n_steps_per_iteration)
+            for start in range(0, n_steps, n_steps_per_iteration):
+                integrator.step(min(n_steps_per_iteration, n_steps - start))
 
         elif parameters['EOM'] == 'MD_interpolate':
             temperature_end = parameters['temperature_end']
             temperature_unit = unit.kelvin
+            starts = range(0, n_steps, n_steps_per_iteration)
             temperatures = np.linspace(temperature / temperature_unit, temperature_end / temperature_unit,
-                                       int(n_steps / n_steps_per_iteration)) * temperature_unit
-            for temperature in temperatures:
+                                       len(starts)) * temperature_unit
+            for start, temperature in zip(starts, temperatures):
                 integrator.setTemperature(temperature)
-                integrator.step(n_steps_per_iteration)
+                integrator.step(min(n_steps_per_iteration, n_steps - start))
 
         else:
             raise ValueError("Invalid parameter supplied for 'EOM'")
