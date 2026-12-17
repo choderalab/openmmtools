@@ -1,6 +1,12 @@
 Release History
 ***************
 
+Unreleased
+==========
+
+- Run the final partial block of MD steps in ``run_gentle_equilibration`` for both
+  ``MD`` and ``MD_interpolate`` stages, including stages shorter than 100 steps.
+
 0.27.1
 ======
 
