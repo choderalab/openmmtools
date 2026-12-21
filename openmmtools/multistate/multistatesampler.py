@@ -694,8 +694,10 @@ class MultiStateSampler:
             # Compute energies of all replicas at all states
             self._compute_energies()
 
-            # Update thermodynamic states
+            # Update thermodynamic states and rescale velocities for temperature swaps
+            old_thermodynamic_states = self._replica_thermodynamic_states.copy()
             self._replica_thermodynamic_states = self._mix_replicas()
+            self._rescale_velocities(old_thermodynamic_states, self._replica_thermodynamic_states)
 
             # Computing timing information
             iteration_time = timer.stop('Equilibration Iteration')
@@ -771,8 +773,10 @@ class MultiStateSampler:
             logger.info('*' * 80)
             timer.start('Iteration')
 
-            # Update thermodynamic states
+            # Update thermodynamic states and rescale velocities for temperature swaps
+            old_thermodynamic_states = self._replica_thermodynamic_states.copy()
             self._replica_thermodynamic_states = self._mix_replicas()
+            self._rescale_velocities(old_thermodynamic_states, self._replica_thermodynamic_states)
 
             # Propagate replicas.
             self._propagate_replicas()
@@ -1440,6 +1444,37 @@ class MultiStateSampler:
     # -------------------------------------------------------------------------
     # Internal-usage: Replicas mixing.
     # -------------------------------------------------------------------------
+
+    def _rescale_velocities(self, old_thermodynamic_states, new_thermodynamic_states):
+        """Rescale replica velocities by sqrt(T_new / T_old) after temperature swaps.
+
+        Preserves the Maxwell-Boltzmann momentum distribution and canonical detailed
+        balance when replicas swap between thermodynamic states at different
+        temperatures and velocities are retained (e.g., ``reassign_velocities=False``).
+        Executed on all MPI ranks after ``_mix_replicas()`` broadcasts the new state
+        assignments.
+
+        Parameters
+        ----------
+        old_thermodynamic_states : array-like of int
+            Thermodynamic state index of each replica before mixing.
+        new_thermodynamic_states : array-like of int
+            Thermodynamic state index of each replica after mixing.
+        """
+        for replica_id, (old_idx, new_idx) in enumerate(
+            zip(old_thermodynamic_states, new_thermodynamic_states)
+        ):
+            if old_idx == new_idx:
+                continue
+            sampler_state = self._sampler_states[replica_id]
+            if sampler_state.velocities is None:
+                continue
+            t_old = self._thermodynamic_states[int(old_idx)].temperature
+            t_new = self._thermodynamic_states[int(new_idx)].temperature
+            if t_old is None or t_new is None or t_old == t_new:
+                continue
+            scale = np.sqrt(float(t_new / t_old))
+            sampler_state.velocities = sampler_state.velocities * scale
 
     @mpiplus.on_single_node(0, broadcast_result=True)
     def _mix_replicas(self):

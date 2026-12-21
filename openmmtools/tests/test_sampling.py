@@ -2921,6 +2921,63 @@ class TestParallelTempering(TestMultiStateSampler):
                 max(temperatures), (self.MAX_TEMP / unit.kelvin)
             ), f"Max temperature is {max(temperatures)} K; expected {(self.MAX_TEMP/unit.kelvin)} K"
 
+    def test_velocity_rescaling_on_swap(self):
+        """
+        Test that velocities are rescaled by sqrt(T_new / T_old) when replicas swap
+        between states at different temperatures (issue #807).
+        """
+        thermodynamic_states, sampler_states, unsampled_states = copy.deepcopy(
+            self.alanine_test
+        )
+        try:
+            from openmm import unit
+        except ImportError:  # OpenMM < 7.6
+            from simtk import unit
+
+        with self.temporary_storage_path() as storage_path:
+            move = mcmc.LangevinDynamicsMove(
+                timestep=1.0 * unit.femtoseconds,
+                n_steps=2,
+                reassign_velocities=False,
+            )
+            sampler = self.SAMPLER(mcmc_moves=move, number_of_iterations=1)
+            reporter = self.REPORTER(storage_path, checkpoint_interval=1)
+
+            self.call_sampler_create(
+                sampler,
+                reporter,
+                thermodynamic_states,
+                sampler_states,
+                unsampled_states,
+            )
+
+            # Set known, distinct non-zero velocities on each replica
+            n_atoms = sampler._sampler_states[0].positions.shape[0]
+            base_vel = np.ones((n_atoms, 3), dtype=np.float64) * (unit.nanometer / unit.picosecond)
+            for rid in range(self.N_SAMPLERS):
+                sampler._sampler_states[rid].velocities = base_vel * (rid + 1.0)
+
+            old_states = np.array([0, 1, 2], dtype=np.int64)
+            # Swap replicas 0 <-> 2 (different temperatures) and keep replica 1 unchanged
+            new_states = np.array([2, 1, 0], dtype=np.int64)
+            t0 = sampler._thermodynamic_states[0].temperature
+            t2 = sampler._thermodynamic_states[2].temperature
+
+            sampler._rescale_velocities(old_states, new_states)
+
+            v0 = sampler._sampler_states[0].velocities.value_in_unit(unit.nanometer / unit.picosecond)
+            v1 = sampler._sampler_states[1].velocities.value_in_unit(unit.nanometer / unit.picosecond)
+            v2 = sampler._sampler_states[2].velocities.value_in_unit(unit.nanometer / unit.picosecond)
+
+            assert np.allclose(v0, 1.0 * np.sqrt(float(t2 / t0)))
+            assert np.allclose(v1, 2.0)  # Unswapped replica untouched
+            assert np.allclose(v2, 3.0 * np.sqrt(float(t0 / t2)))
+
+            # Verify None velocities are handled safely without error
+            sampler._sampler_states[0].velocities = None
+            sampler._rescale_velocities(new_states, old_states)
+            assert sampler._sampler_states[0].velocities is None
+
     # ----------------------------------
     # Methods overwritten from the Super
     # ----------------------------------
