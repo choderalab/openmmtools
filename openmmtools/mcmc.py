@@ -709,6 +709,10 @@ class BaseIntegratorMove(MCMCMove):
             sampler_state.apply_to_context(context, ignore_velocities=self.reassign_velocities)
             if self.reassign_velocities:
                 context.setVelocitiesToTemperature(thermodynamic_state.temperature)
+            elif sampler_state.velocities is None:
+                # The cached context may hold the velocities of another sampler
+                # state, or of a failed attempt. Start at rest, as a new one does.
+                context.setVelocities(np.zeros((sampler_state.n_particles, 3)))
 
             # Subclasses may implement _before_integration().
             self._before_integration(context, thermodynamic_state)
