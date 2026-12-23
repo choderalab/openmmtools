@@ -541,6 +541,63 @@ def test_move_restart():
         assert os.path.exists(prefix + "-state.xml")
 
 
+def test_move_missing_velocities_reused_context():
+    """Test a state without velocities does not take those left in a cached context."""
+    testsystem = testsystems.HarmonicOscillatorArray(N=5)
+    thermodynamic_state = ThermodynamicState(testsystem.system, 300 * unit.kelvin)
+    context_cache = cache.ContextCache(
+        platform=openmm.Platform.getPlatformByName("Reference")
+    )
+    # A step this short, without friction, leaves velocities as they were.
+    move = LangevinDynamicsMove(
+        timestep=1e-6 * unit.femtoseconds,
+        collision_rate=0.0 / unit.picoseconds,
+        n_steps=1,
+        reassign_velocities=False,
+    )
+    velocity_unit = unit.nanometers / unit.picoseconds
+    velocities = np.full(testsystem.positions.shape, 7.0)
+
+    # One replica leaves its velocities in the cached context.
+    first_state = SamplerState(
+        testsystem.positions, velocities=velocities * velocity_unit
+    )
+    move.apply(thermodynamic_state, first_state, context_cache=context_cache)
+    assert np.allclose(first_state.velocities.value_in_unit(velocity_unit), velocities)
+
+    # The next has none of its own, so starts at rest, as in a new context.
+    second_state = SamplerState(testsystem.positions)
+    move.apply(thermodynamic_state, second_state, context_cache=context_cache)
+    assert len(context_cache) == 1
+    assert np.allclose(
+        second_state.velocities.value_in_unit(velocity_unit), 0.0, atol=1e-6
+    )
+
+
+def test_move_restart_missing_velocities():
+    """Test a restarted move does not keep the velocities of the failed attempt."""
+
+    class FailOnceMove(LangevinDynamicsMove):
+        attempted_count = 0
+
+        def _before_integration(self, context, thermodynamic_state):
+            self.attempted_count += 1
+            if self.attempted_count == 1:
+                shape = (thermodynamic_state.n_particles, 3)
+                context.setVelocities(np.full(shape, np.nan))
+
+    testsystem = testsystems.HarmonicOscillatorArray(N=5)
+    thermodynamic_state = ThermodynamicState(testsystem.system, 300 * unit.kelvin)
+    context_cache = cache.ContextCache(
+        platform=openmm.Platform.getPlatformByName("Reference")
+    )
+    move = FailOnceMove(n_steps=1, n_restart_attempts=4)
+    sampler_state = SamplerState(testsystem.positions)
+    move.apply(thermodynamic_state, sampler_state, context_cache=context_cache)
+    assert move.attempted_count == 2
+    assert not sampler_state.has_nan()
+
+
 def test_metropolized_moves():
     """Test Displacement and Rotation moves."""
     testsystem = testsystems.AlanineDipeptideVacuum()
