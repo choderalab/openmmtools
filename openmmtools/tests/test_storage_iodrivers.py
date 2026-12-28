@@ -16,9 +16,11 @@ try:
 except ImportError:  # OpenMM < 7.6
     from simtk import unit
 import contextlib
+import os
 import tempfile
 
 import pytest
+import yaml
 
 from openmmtools.storage import NetCDFIODriver
 from openmmtools.utils import temporary_directory
@@ -254,6 +256,48 @@ def test_netcdf_dictionary_type_codec():
         "box_vectors": (np.eye(3) * 5.0) * unit.nanometer,
     }
     generic_append_to_check(input_data, overwrite_data)
+
+
+def test_dictionary_numpy_arrays():
+    """Numpy arrays inside a dictionary keep their values, shape and type"""
+    arrays = {
+        'float': np.arange(6.0).reshape(2, 3),
+        'fortran': np.asfortranarray(np.arange(6.0).reshape(2, 3)),
+        'big_endian': np.arange(3, dtype='>i4'),
+        'bool': np.array([True, False]),
+        'str': np.array(['a', 'bcd']),
+        'complex': np.array([1 + 2j]),
+        'empty': np.zeros((0, 3)),
+        'scalar': np.array(1.5),
+    }
+    with temporary_directory() as tmp_dir:
+        driver = NetCDFIODriver(tmp_dir + '/test.nc')
+        path = driver.create_storage_variable('arrays', dict)
+        path.write(arrays)
+        restored = path.read()
+        driver.close()
+    assert set(restored) == set(arrays)
+    for key, array in arrays.items():
+        np.testing.assert_array_equal(restored[key], array)
+        assert restored[key].dtype == array.dtype
+        assert restored[key].flags.writeable
+
+
+def test_dictionary_does_not_run_code(tmp_path):
+    """A Python tag stored in the file is refused instead of being called"""
+    marker = tmp_path / 'marker'
+
+    class Gadget:
+        def __reduce__(self):
+            return os.mkdir, (str(marker),)
+
+    driver = NetCDFIODriver(str(tmp_path / 'test.nc'))
+    path = driver.create_storage_variable('gadget', dict)
+    path.write({'key': Gadget()})
+    with pytest.raises(yaml.constructor.ConstructorError):
+        path.read()
+    driver.close()
+    assert not marker.exists()
 
 
 def test_write_at_index_must_exist():
