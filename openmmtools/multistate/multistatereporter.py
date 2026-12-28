@@ -55,7 +55,7 @@ except ImportError:
     from yaml import Loader, Dumper
 
 import openmmtools
-from openmmtools.utils import deserialize, with_timer, serialize, quantity_from_string
+from openmmtools.utils import add_safe_yaml_constructors, deserialize, with_timer, serialize, quantity_from_string
 from openmmtools import states
 
 
@@ -1888,7 +1888,7 @@ class MultiStateReporter:
 # MODULE INTERNAL USAGE UTILITIES
 # ==============================================================================
 
-class _DictYamlLoader(yaml.Loader):
+class _DictYamlLoader(yaml.SafeLoader):
     """PyYAML Loader that reads !Quantity tags."""
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -1912,6 +1912,9 @@ class _DictYamlLoader(yaml.Loader):
         if 0 not in data_shape:
             data[:] = data_values
         return data
+
+
+add_safe_yaml_constructors(_DictYamlLoader)
 
 
 class _DictYamlDumper(yaml.Dumper):

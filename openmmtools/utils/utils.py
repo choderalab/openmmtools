@@ -31,6 +31,7 @@ import contextlib
 import warnings
 import zlib
 
+import yaml
 import numpy as np
 try:
     import openmm
@@ -606,6 +607,55 @@ def get_fastest_platform(minimum_precision='mixed'):
 # =============================================================================
 
 _SERIALIZED_MANGLED_PREFIX = '_serialized__'
+
+
+def _construct_numpy_dtype(loader, node):
+    """Construct the dtype of numpy data stored by ``yaml.Dumper``."""
+    data = loader.construct_mapping(node, deep=True)
+    dtype = np.dtype(data['args'][0])
+    if dtype.kind not in 'biufcSU':
+        raise yaml.constructor.ConstructorError(
+            None, None, f'cannot load numpy data of type {dtype}', node.start_mark)
+    return dtype.newbyteorder(data['state'][1])
+
+
+def _construct_numpy_scalar(loader, node):
+    """Construct a numpy scalar stored by ``yaml.Dumper``."""
+    dtype, value = loader.construct_sequence(node, deep=True)
+    return np.frombuffer(value, dtype=dtype, count=1)[0]
+
+
+def _construct_numpy_array(loader, node):
+    """Construct a numpy array stored by ``yaml.Dumper``."""
+    state_node = next(value for key, value in node.value if key.value == 'state')
+    _, shape, dtype, is_fortran, data = loader.construct_object(state_node, deep=True)
+    return np.frombuffer(data, dtype=dtype).reshape(shape, order='F' if is_fortran else 'C').copy('K')
+
+
+def add_safe_yaml_constructors(loader_class):
+    """Let a safe PyYAML loader read the harmless Python types written by ``yaml.Dumper``.
+
+    These are tuples, complex numbers, and numpy scalars and arrays. Any other Python tag is
+    still refused, so reading a file can not run code stored in it.
+
+    Parameters
+    ----------
+    loader_class : type
+        A subclass of ``yaml.SafeLoader`` or ``yaml.CSafeLoader``.
+
+    """
+    prefix = 'tag:yaml.org,2002:python/'
+    loader_class.add_constructor(
+        prefix + 'tuple', lambda loader, node: tuple(loader.construct_sequence(node, deep=True)))
+    loader_class.add_constructor(
+        prefix + 'complex', lambda loader, node: complex(loader.construct_scalar(node)))
+    loader_class.add_constructor(prefix + 'object/apply:numpy.dtype', _construct_numpy_dtype)
+    # The module was renamed in numpy 2.
+    for module in ('numpy.core', 'numpy._core'):
+        loader_class.add_constructor(
+            prefix + f'object/apply:{module}.multiarray.scalar', _construct_numpy_scalar)
+        loader_class.add_constructor(
+            prefix + f'object/apply:{module}.multiarray._reconstruct', _construct_numpy_array)
 
 
 def serialize(instance, **kwargs):

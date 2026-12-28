@@ -28,16 +28,16 @@ import netCDF4 as nc
 from sys import getsizeof
 
 try:
-    from yaml import CLoader as Loader, CDumper as Dumper
+    from yaml import CSafeLoader as Loader, CDumper as Dumper
 except ImportError:
-    from yaml import Loader, Dumper
+    from yaml import SafeLoader as Loader, Dumper
 
 try:
     from openmm import unit
 except ImportError:  # OpenMM < 7.6
     from simtk import unit
 
-from openmmtools.utils import typename, quantity_from_string
+from openmmtools.utils import add_safe_yaml_constructors, typename, quantity_from_string
 
 # TODO: Use the `with_metaclass` from .utils when we merge it in
 ABC = abc.ABCMeta('ABC', (object,), {})  # compatible with Python 2 *and* 3
@@ -1556,6 +1556,9 @@ class _DictYamlLoader(Loader):
         data_unit = quantity_from_string(loaded_mapping['QuantityUnit'])
         data_value = loaded_mapping['QuantityValue']
         return data_value * data_unit
+
+
+add_safe_yaml_constructors(_DictYamlLoader)
 
 
 class _DictYamlDumper(Dumper):

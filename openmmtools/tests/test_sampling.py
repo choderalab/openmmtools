@@ -1009,6 +1009,40 @@ class TestReporter:
             restored_fixed_data = reporter.read_dict("fixed")
             compare_dicts(data, restored_fixed_data)
 
+    def test_store_dict_python_types(self):
+        """Tuples, complex numbers and numpy scalars can be stored and restored."""
+        data = {
+            "tuple": (1, (2.0, "a")),
+            "complex": 1 + 2j,
+            "float64": np.float64(0.1),
+            "float32": np.float32(0.1),
+            "int64": np.int64(-3),
+            "bool": np.bool_(True),
+            "str": np.str_("test"),
+            "big_endian": np.array([0.1], dtype=">f8")[0],
+            "quantity": np.float64(300.0) * unit.kelvin,
+        }
+        with self.temporary_reporter() as reporter:
+            reporter.write_dict("testdict", data)
+            restored_data = reporter.read_dict("testdict")
+        assert restored_data == data
+        for key, value in data.items():
+            assert type(restored_data[key]) is type(value)
+
+    def test_read_dict_does_not_run_code(self, tmp_path):
+        """A Python tag stored in the file is refused instead of being called."""
+        marker = tmp_path / "marker"
+
+        class Gadget:
+            def __reduce__(self):
+                return os.mkdir, (str(marker),)
+
+        with self.temporary_reporter() as reporter:
+            reporter.write_dict("testdict", {"key": Gadget()})
+            with pytest.raises(yaml.constructor.ConstructorError):
+                reporter.read_dict("testdict")
+        assert not marker.exists()
+
     def test_store_mixing_statistics(self):
         """Check mixing statistics are correctly stored."""
         n_accepted_matrix = np.array([[1, 2, 3], [4, 5, 6], [7, 8, 9]])

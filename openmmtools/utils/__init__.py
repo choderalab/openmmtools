@@ -19,6 +19,7 @@ from .utils import (
     _VALID_UNITS,
     _VALID_UNIT_FUNCTIONS,
     _changes_state,
+    add_safe_yaml_constructors,
     deserialize,
     find_all_subclasses,
     find_subclass,
