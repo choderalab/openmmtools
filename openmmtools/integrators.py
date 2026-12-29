@@ -55,6 +55,25 @@ _OPENMM_ENERGY_UNIT = unit.kilojoules_per_mole
 # BASE CLASSES
 # ============================================================================================
 
+
+def _check_non_negative_finite(name, value, expected_unit):
+    """Raise ValueError if a quantity is negative, NaN or infinite.
+
+    Parameters
+    ----------
+    name : str
+        The name of the parameter, used in the error message.
+    value : unit.Quantity
+        The value to check.
+    expected_unit : unit.Unit
+        A unit compatible with ``value``, used to extract its magnitude.
+
+    """
+    magnitude = value.value_in_unit(expected_unit) if unit.is_quantity(value) else value
+    if not (np.isfinite(magnitude) and magnitude >= 0):
+        raise ValueError(f"{name} must be finite and non-negative, but got {value}")
+
+
 class PrettyPrintableIntegrator:
     """A PrettyPrintableIntegrator can format the contents of its step program for printing.
 
@@ -194,6 +213,7 @@ class ThermostatedIntegrator(utils.RestorableOpenMMObject, PrettyPrintableIntegr
 
     """
     def __init__(self, temperature, *args, **kwargs):
+        _check_non_negative_finite("temperature", temperature, unit.kelvin)
         super().__init__(*args, **kwargs)
         self.addGlobalVariable('kT', kB * temperature)  # thermal energy
 
@@ -224,7 +244,13 @@ class ThermostatedIntegrator(utils.RestorableOpenMMObject, PrettyPrintableIntegr
         temperature : unit.Quantity
             The new temperature of the heat bath (temperature units).
 
+        Raises
+        ------
+        ValueError
+            If the temperature is negative, NaN or infinite.
+
         """
+        _check_non_negative_finite("temperature", temperature, unit.kelvin)
         kT = kB * temperature
         self.setGlobalVariableByName('kT', kT)
 
@@ -537,6 +563,7 @@ class AndersenVelocityVerletIntegrator(ThermostatedIntegrator):
            The integration timestep.
 
         """
+        _check_non_negative_finite("collision_rate", collision_rate, unit.picoseconds**-1)
         super().__init__(temperature, timestep)
 
         #

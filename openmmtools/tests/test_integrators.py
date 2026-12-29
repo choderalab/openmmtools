@@ -20,6 +20,7 @@ from openmmtools.multistate.pymbar import _pymbar_bar
 from unittest import TestCase
 
 import numpy as np
+import pytest
 
 try:
     import openmm
@@ -878,6 +879,32 @@ def test_temperature_getter_setter():
         assert isinstance(integrator, integrator_class)
         check_integrator_temperature_getter_setter(integrator)
         del context
+
+
+@pytest.mark.parametrize("value", [-1.0, np.nan, np.inf])
+def test_thermostated_integrators_reject_invalid_temperature(value):
+    """Thermostated integrators reject negative and non-finite temperatures."""
+    temperature = value * unit.kelvin
+    for integrator_name, integrator_class in get_all_custom_integrators(only_thermostated=True):
+        with pytest.raises(ValueError, match="temperature must be finite and non-negative"):
+            integrator_class(temperature=temperature)
+
+        integrator = integrator_class(temperature=300 * unit.kelvin)
+        with pytest.raises(ValueError, match="temperature must be finite and non-negative"):
+            integrator.setTemperature(temperature)
+        # A rejected value leaves the previous temperature in place.
+        check_integrator_temperature(integrator, 300 * unit.kelvin, 1)
+
+
+def test_andersen_integrator_collision_rate():
+    """AndersenVelocityVerletIntegrator rejects negative and non-finite collision rates."""
+    for value in [-1.0, np.nan, np.inf]:
+        with pytest.raises(ValueError, match="collision_rate must be finite and non-negative"):
+            integrators.AndersenVelocityVerletIntegrator(collision_rate=value / unit.picoseconds)
+
+    # A zero collision rate (no thermostat collisions) is still accepted.
+    integrator = integrators.AndersenVelocityVerletIntegrator(collision_rate=0.0 / unit.picoseconds)
+    assert integrator.getGlobalVariableByName("p_collision") == 0.0
 
 
 def test_restorable_integrator_copy():
