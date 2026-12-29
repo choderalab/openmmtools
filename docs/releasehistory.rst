@@ -1,6 +1,14 @@
 Release History
 ***************
 
+Unreleased
+==========
+
+- ``ThermostatedIntegrator`` now raises ``ValueError`` when constructed with, or set to, a negative, NaN or infinite
+  temperature, and ``AndersenVelocityVerletIntegrator`` does the same for its collision rate. Previously these
+  values were accepted silently and produced NaN or infinite velocities. Issues `#824 <https://github.com/choderalab/openmmtools/issues/824>`_
+  and `#825 <https://github.com/choderalab/openmmtools/issues/825>`_
+
 0.27.1
 ======
 
